@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CleanSlate Studio — AI Image Restoration &amp; Object Removal</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2314b8a6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='24' height='24' rx='6' fill='%2315181c' stroke='none'/%3E%3Cpath d='M12 4l1.6 4.8a1.5 1.5 0 0 0 1 1L19.4 11.4l-4.8 1.6a1.5 1.5 0 0 0-1 1L12 18.8l-1.6-4.8a1.5 1.5 0 0 0-1-1L4.6 11.4l4.8-1.6a1.5 1.5 0 0 0 1-1L12 4z'/%3E%3C/svg%3E"
+  />
+  <meta
+    name="description"
+    content="Local-first AI image restoration studio powered by LaMa inpainting and OpenCV mask dilation. Remove logos, text overlays, timestamps, and blemishes at full resolution."
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/static/css/styles.css" />
+</head>
+<body>
+  <div class="studio-shell">
+    <!-- Top Bar -->
+    <header class="topbar" role="banner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z" />
+          </svg>
+        </span>
+        <div class="brand-text">
+          <h1>CleanSlate Studio</h1>
+          <span class="brand-sub">LaMa Inpainting</span>
+        </div>
+      </div>
+
+      <!-- Mode Switcher (visible once an image is restored) -->
+      <nav class="mode-switch" id="modeSwitch" aria-label="Workspace view mode" hidden>
+        <button type="button" class="mode-btn active" id="viewEditBtn" data-mode="edit">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 20h9" />
+            <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+          </svg>
+          Mask Editor
+        </button>
+        <button type="button" class="mode-btn" id="viewSliderBtn" data-mode="slider">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <line x1="12" y1="4" x2="12" y2="20" />
+            <polyline points="8 10 6 12 8 14" />
+            <polyline points="16 10 18 12 16 14" />
+          </svg>
+          Split Compare
+        </button>
+        <button type="button" class="mode-btn" id="viewSideBtn" data-mode="side">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="8" height="16" rx="1.5" />
+            <rect x="13" y="4" width="8" height="16" rx="1.5" />
+          </svg>
+          Side-by-Side
+        </button>
+      </nav>
+
+      <!-- Runtime Status & Upload Action -->
+      <div class="topbar-actions">
+        <button type="button" class="status-pill" id="modelStatusBtn" title="Click to preload LaMa model weights">
+          <span class="status-dot" id="modelStatusDot" aria-hidden="true"></span>
+          <span id="modelStatusText">Checking engine…</span>
+        </button>
+        <button type="button" class="btn btn-secondary" id="newImageBtn" hidden>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+          Open Image
+        </button>
+        <input
+          type="file"
+          id="fileInput"
+          accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
+          hidden
+        />
+      </div>
+    </header>
+
+    <!-- Main Studio Body -->
+    <main class="studio-main">
+      <!-- Viewport Area -->
+      <section class="viewport" id="viewport" aria-label="Image canvas viewport">
+        <!-- Empty Upload Dropzone -->
+        <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Upload an image to restore">
+          <div class="dropzone-card">
+            <div class="dropzone-icon" aria-hidden="true">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="3" />
+                <circle cx="9" cy="9" r="2" />
+                <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+              </svg>
+            </div>
+            <h2>Drop an image to restore</h2>
+            <p class="dropzone-sub">
+              Remove timestamps, text overlays, logos, and blemishes with native-resolution LaMa inpainting.
+            </p>
+            <div class="dropzone-actions">
+              <button type="button" class="btn btn-primary" id="browseBtn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="17 8 12 3 7 8" />
+                  <line x1="12" y1="3" x2="12" y2="15" />
+                </svg>
+                Choose Image
+              </button>
+              <button type="button" class="btn btn-ghost" id="loadSampleBtn">
+                Try Demo Photo
+              </button>
+            </div>
+            <div class="dropzone-meta">
+              <span>PNG</span>
+              <span>JPG</span>
+              <span>WEBP</span>
+              <span class="meta-sep">•</span>
+              <span id="uploadLimitHint">Up to 25 MB • Full Resolution</span>
+            </div>
+            <p class="dropzone-tip">Tip: You can also paste an image directly with <kbd>Ctrl</kbd>+<kbd>V</kbd>.</p>
+          </div>
+        </div>
+
+        <!-- Interactive Masking Stage -->
+        <div class="canvas-stage" id="editorStage" hidden>
+          <div class="canvas-transform" id="canvasTransform">
+            <canvas id="imageCanvas" class="layer-canvas checkerboard"></canvas>
+            <canvas id="dilationCanvas" class="layer-canvas overlay-layer"></canvas>
+            <canvas id="maskCanvas" class="layer-canvas overlay-layer"></canvas>
+          </div>
+          <div class="brush-cursor" id="brushCursor" aria-hidden="true" hidden></div>
+
+          <!-- Floating Bottom Zoom & History Bar -->
+          <div class="viewport-toolbar" role="toolbar" aria-label="Canvas navigation and history">
+            <div class="toolbar-group">
+              <button type="button" class="icon-btn" id="undoBtn" title="Undo stroke (Ctrl+Z)" disabled>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 7v6h6" />
+                  <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13" />
+                </svg>
+              </button>
+              <button type="button" class="icon-btn" id="redoBtn" title="Redo stroke (Ctrl+Shift+Z)" disabled>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 7v6h-6" />
+                  <path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13" />
+                </svg>
+              </button>
+              <button type="button" class="icon-btn" id="clearMaskBtn" title="Clear mask" disabled>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 6h18" />
+                  <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                  <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                </svg>
+              </button>
+            </div>
+            <span class="toolbar-divider" aria-hidden="true"></span>
+            <div class="toolbar-group">
+              <button type="button" class="icon-btn" id="zoomOutBtn" title="Zoom out">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                  <line x1="8" y1="11" x2="14" y2="11" />
+                </svg>
+              </button>
+              <span class="zoom-readout mono" id="zoomReadout">100%</span>
+              <button type="button" class="icon-btn" id="zoomInBtn" title="Zoom in">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                  <line x1="11" y1="8" x2="11" y2="14" />
+                  <line x1="8" y1="11" x2="14" y2="11" />
+                </svg>
+              </button>
+              <button type="button" class="text-btn" id="zoomFitBtn" title="Fit image to screen (0)">Fit</button>
+              <button type="button" class="text-btn" id="zoomActualBtn" title="Actual 1:1 pixels">1:1</button>
+            </div>
+            <span class="toolbar-divider" aria-hidden="true"></span>
+            <span class="hint-text">Hold <kbd>Space</kbd> + drag to pan</span>
+          </div>
+        </div>
+
+        <!-- Split Slider Comparison Stage -->
+        <div class="compare-stage" id="sliderStage" hidden>
+          <div class="compare-frame checkerboard" id="compareFrame">
+            <img id="compareAfterImg" class="compare-img" alt="Restored image" draggable="false" />
+            <div class="compare-before-wrap" id="compareBeforeWrap">
+              <img id="compareBeforeImg" class="compare-img" alt="Original image" draggable="false" />
+            </div>
+            <span class="compare-badge badge-before">Original</span>
+            <span class="compare-badge badge-after">Restored</span>
+            <div
+              class="compare-divider"
+              id="compareDivider"
+              role="slider"
+              tabindex="0"
+              aria-label="Before and after comparison slider"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="50"
+            >
+              <div class="compare-handle" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="9 18 3 12 9 6" />
+                  <polyline points="15 6 21 12 15 18" />
+                </svg>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Side-by-Side Comparison Stage -->
+        <div class="side-stage" id="sideStage" hidden>
+          <figure class="side-card">
+            <div class="side-img-wrap checkerboard">
+              <img id="sideBeforeImg" alt="Original uploaded image" draggable="false" />
+            </div>
+            <figcaption>Original</figcaption>
+          </figure>
+          <figure class="side-card">
+            <div class="side-img-wrap checkerboard">
+              <img id="sideAfterImg" alt="Restored output image" draggable="false" />
+            </div>
+            <figcaption>Restored (Lossless PNG)</figcaption>
+          </figure>
+        </div>
+
+        <!-- Processing Overlay -->
+        <div class="processing-overlay" id="processingOverlay" hidden aria-live="polite">
+          <div class="processing-card">
+            <div class="spinner" aria-hidden="true"></div>
+            <h3 id="processingTitle">Restoring image…</h3>
+            <p id="processingSub">Applying OpenCV mask dilation and LaMa inpainting.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Inspector Sidebar -->
+      <aside class="inspector" aria-label="Restoration tools and settings">
+        <!-- Image Info Summary -->
+        <div class="panel-section" id="imageInfoSection">
+          <div class="section-header">
+            <span class="section-title">Image</span>
+            <span class="file-format-tag mono" id="imageFormatTag">—</span>
+          </div>
+          <div class="metrics-grid">
+            <div class="metric-box">
+              <span class="metric-label">Resolution</span>
+              <span class="metric-value mono" id="metricResolution">—</span>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Masked</span>
+              <span class="metric-value mono" id="metricMasked">0.0%</span>
+            </div>
+          </div>
+          <p class="filename-line" id="imageFilename">No image loaded</p>
+        </div>
+
+        <!-- Brush Tools -->
+        <div class="panel-section">
+          <div class="section-header">
+            <span class="section-title">Mask Tool</span>
+            <span class="shortcut-hint mono">B / E</span>
+          </div>
+          <div class="segmented-control" role="group" aria-label="Drawing tool">
+            <button type="button" class="seg-btn active" id="toolBrushBtn" data-tool="brush">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m9.06 11.9 8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.08" />
+                <path d="M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 0 0-3-3.02z" />
+              </svg>
+              Brush
+            </button>
+            <button type="button" class="seg-btn" id="toolEraserBtn" data-tool="eraser">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21" />
+                <path d="M22 21H7" />
+                <path d="m5 11 9 9" />
+              </svg>
+              Eraser
+            </button>
+          </div>
+
+          <div class="control-row">
+            <div class="control-label">
+              <label for="brushSizeInput">Brush Size</label>
+              <span class="control-val mono" id="brushSizeVal">36 px</span>
+            </div>
+            <input
+              type="range"
+              id="brushSizeInput"
+              class="slider"
+              min="4"
+              max="180"
+              step="1"
+              value="36"
+            />
+          </div>
+
+          <div class="control-row">
+            <div class="control-label">
+              <label for="maskOpacityInput">Overlay Opacity</label>
+              <span class="control-val mono" id="maskOpacityVal">55%</span>
+            </div>
+            <input
+              type="range"
+              id="maskOpacityInput"
+              class="slider"
+              min="20"
+              max="90"
+              step="5"
+              value="55"
+            />
+          </div>
+        </div>
+
+        <!-- OpenCV Preprocessing -->
+        <div class="panel-section">
+          <div class="section-header">
+            <span class="section-title">Mask Preprocessing</span>
+            <span class="section-chip mono">OpenCV</span>
+          </div>
+
+          <div class="control-row">
+            <div class="control-label">
+              <label for="dilationInput">Dilation Radius</label>
+              <span class="control-val mono" id="dilationVal">7 px</span>
+            </div>
+            <input
+              type="range"
+              id="dilationInput"
+              class="slider"
+              min="0"
+              max="30"
+              step="1"
+              value="7"
+            />
+            <p class="field-help">Expands the mask via <code>cv2.dilate</code> to remove anti-aliased halos and fringes.</p>
+          </div>
+
+          <div class="control-row">
+            <div class="control-label">
+              <label for="featherInput">Edge Feather</label>
+              <span class="control-val mono" id="featherVal">2 px</span>
+            </div>
+            <input
+              type="range"
+              id="featherInput"
+              class="slider"
+              min="0"
+              max="12"
+              step="1"
+              value="2"
+            />
+          </div>
+
+          <label class="toggle-row" for="previewDilationToggle">
+            <span>Preview dilated boundary</span>
+            <input type="checkbox" id="previewDilationToggle" />
+            <span class="toggle-track" aria-hidden="true"></span>
+          </label>
+
+          <label class="toggle-row" for="smartCropToggle">
+            <span>Smart ROI crop on large photos</span>
+            <input type="checkbox" id="smartCropToggle" checked />
+            <span class="toggle-track" aria-hidden="true"></span>
+          </label>
+        </div>
+
+        <!-- Primary Actions -->
+        <div class="panel-section action-section">
+          <button type="button" class="btn btn-primary btn-lg" id="restoreBtn" disabled>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z" />
+            </svg>
+            Remove &amp; Restore
+          </button>
+
+          <div class="result-actions" id="resultActions" hidden>
+            <button type="button" class="btn btn-accent btn-lg" id="downloadBtn">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              Download Lossless PNG
+            </button>
+            <button type="button" class="btn btn-secondary" id="applyAndContinueBtn">
+              Use Result for Another Pass
+            </button>
+          </div>
+        </div>
+
+        <!-- Last Run Diagnostics -->
+        <div class="panel-section stats-section" id="runStatsSection" hidden>
+          <div class="section-header">
+            <span class="section-title">Last Restoration</span>
+            <span class="stat-badge mono" id="statDevice">CPU</span>
+          </div>
+          <dl class="stats-list mono">
+            <div><dt>Inference Time</dt><dd id="statTime">—</dd></div>
+            <div><dt>Raw → Dilated</dt><dd id="statCoverage">—</dd></div>
+            <div><dt>Mode</dt><dd id="statMode">—</dd></div>
+            <div><dt>Output</dt><dd id="statOutput">—</dd></div>
+          </dl>
+        </div>
+
+        <!-- Privacy Footer -->
+        <div class="inspector-footer">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          </svg>
+          <span>Runs locally on your machine. Images are processed in memory and never stored.</span>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Toast Notifications -->
+    <div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="true"></div>
+  </div>
+
+  <script src="/static/js/canvas.js"></script>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>

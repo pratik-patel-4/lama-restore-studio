@@ -1,0 +1,29 @@
+# ==============================================================================
+# AI Image Restoration & Object Removal (LaMa) — Pinned Dependencies
+# Recommended Python: 3.10 or 3.11 (prebuilt wheels for pillow==9.5.0 on all OS)
+# Note for Python 3.12+ on Linux/macOS: see README.md for installing
+# simple-lama-inpainting==0.1.2 with --no-deps alongside pillow>=10.
+# ==============================================================================
+
+# Web Framework & ASGI Server
+fastapi==0.115.12
+uvicorn==0.34.2
+pydantic==2.10.6
+python-multipart==0.0.20
+
+# Computer Vision & Image Processing
+numpy==1.26.4
+opencv-python==4.11.0.86
+pillow==9.5.0
+
+# Deep Learning & LaMa Inpainting
+# For NVIDIA CUDA acceleration, install the matching PyTorch wheel index first
+# (see README.md for CUDA / CPU / Apple Silicon instructions).
+torch==2.5.1
+torchvision==0.20.1
+fire==0.5.0
+simple-lama-inpainting==0.1.2
+
+# Testing (optional for runtime, used by tests/test_pipeline.py)
+pytest==8.3.5
+httpx==0.28.1
